@@ -1,0 +1,294 @@
+ <!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebCam Stream - Visualizador</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #0f172a;
+            color: #fff;
+        }
+
+        .header {
+            background: #1e293b;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+
+        .title {
+            font-size: 18px;
+            font-weight: 600;
+        }
+
+        .back-btn {
+            background: #334155;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            text-decoration: none;
+            font-size: 14px;
+        }
+
+        .status-bar {
+            background: #0f172a;
+            padding: 10px 20px;
+            border-bottom: 1px solid #334155;
+            font-size: 14px;
+            color: #94a3b8;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(500px, 1fr));
+            gap: 20px;
+            padding: 20px;
+        }
+
+        .camera-card {
+            background: #1e293b;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid #334155;
+            transition: all 0.3s;
+        }
+
+        .camera-card.online {
+            border-color: #10b981;
+        }
+
+        .camera-header {
+            padding: 12px 16px;
+            background: #0f172a;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #334155;
+        }
+
+        .camera-name {
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        .camera-code {
+            font-size: 12px;
+            font-family: monospace;
+            color: #94a3b8;
+        }
+
+        .video-container {
+            position: relative;
+            background: #000;
+            aspect-ratio: 16/9;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .video-frame {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            background: #000;
+        }
+
+        .no-signal {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            color: #64748b;
+            z-index: 1;
+        }
+
+        .timestamp {
+            position: absolute;
+            bottom: 10px;
+            right: 10px;
+            background: rgba(0,0,0,0.7);
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-family: monospace;
+            z-index: 2;
+        }
+
+        .empty {
+            text-align: center;
+            padding: 60px 20px;
+            color: #64748b;
+        }
+
+        .empty-icon {
+            font-size: 64px;
+            margin-bottom: 20px;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="title">📹 Visualizador de Câmeras</div>
+        <a href="/" class="back-btn">← Voltar</a>
+    </div>
+
+    <div class="status-bar" id="statusBar">
+        🔌 Conectando ao servidor...
+    </div>
+
+    <div id="emptyState" class="empty">
+        <div class="empty-icon">📡</div>
+        <div>Aguardando câmeras...</div>
+        <div style="font-size: 14px; margin-top: 10px;">
+            Compartilhe o link da câmera com o celular para começar
+        </div>
+    </div>
+
+    <div class="grid" id="camGrid"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.4/socket.io.min.js"></script>
+    <script>
+        const cameras = {};
+        let socket = null;
+
+        function log(message) {
+            console.log(message);
+            const statusBar = document.getElementById('statusBar');
+            statusBar.innerHTML = message;
+            setTimeout(() => {
+                if (document.getElementById('statusBar').innerHTML === message) {
+                    const count = Object.keys(cameras).length;
+                    document.getElementById('statusBar').innerHTML = `📷 ${count} câmera(s) online`;
+                }
+            }, 3000);
+        }
+
+        function connect() {
+            socket = io(window.location.origin, {
+                transports: ['websocket', 'polling'],
+                reconnection: true
+            });
+
+            socket.on('connect', () => {
+                log('✅ Conectado ao servidor!');
+                socket.emit('join_viewer');
+            });
+
+            socket.on('disconnect', () => {
+                log('⚠️ Desconectado do servidor');
+            });
+
+            socket.on('cameras_list', (data) => {
+                data.cameras.forEach(camera => {
+                    if (!cameras[camera.id]) {
+                        addCamera(camera);
+                    }
+                });
+                updateEmptyState();
+            });
+
+            socket.on('camera_online', (camera) => {
+                if (!cameras[camera.id]) {
+                    addCamera(camera);
+                }
+                updateEmptyState();
+            });
+
+            socket.on('camera_offline', (data) => {
+                if (cameras[data.camera_id]) {
+                    cameras[data.camera_id].online = false;
+                    const card = document.getElementById(`card-${data.camera_id}`);
+                    if (card) {
+                        card.classList.remove('online');
+                    }
+                }
+            });
+
+            socket.on('frame_update', (data) => {
+                const img = document.getElementById(`frame-${data.camera_id}`);
+                const ts = document.getElementById(`ts-${data.camera_id}`);
+                const noSignal = document.getElementById(`nosignal-${data.camera_id}`);
+
+                if (img && data.frame) {
+                    img.src = data.frame;
+                    img.style.display = 'block';
+                    if (noSignal) noSignal.style.display = 'none';
+                    if (ts && data.timestamp) ts.textContent = data.timestamp;
+                }
+            });
+        }
+
+        function addCamera(camera) {
+            cameras[camera.id] = camera;
+
+            const grid = document.getElementById('camGrid');
+            const card = document.createElement('div');
+            card.className = 'camera-card online';
+            card.id = `card-${camera.id}`;
+
+            card.innerHTML = `
+                <div class="camera-header">
+                    <div>
+                        <div class="camera-name">${escapeHtml(camera.name)}</div>
+                        <div class="camera-code">Código: ${escapeHtml(camera.code)}</div>
+                    </div>
+                    <div style="width: 8px; height: 8px; background: #10b981; border-radius: 50%; animation: pulse 2s infinite;"></div>
+                </div>
+                <div class="video-container">
+                    <img id="frame-${camera.id}" class="video-frame" style="display: none;" alt="Video feed" />
+                    <div id="nosignal-${camera.id}" class="no-signal">
+                        <div>📡 Aguardando sinal de vídeo...</div>
+                    </div>
+                    <div class="timestamp" id="ts-${camera.id}">--:--:--</div>
+                </div>
+            `;
+
+            grid.appendChild(card);
+            log(`📱 Nova câmera: ${camera.name}`);
+        }
+
+        function updateEmptyState() {
+            const hasCameras = Object.keys(cameras).length > 0;
+            document.getElementById('emptyState').style.display = hasCameras ? 'none' : 'block';
+            if (hasCameras) {
+                document.getElementById('statusBar').innerHTML = `📷 ${Object.keys(cameras).length} câmera(s) online`;
+            }
+        }
+
+        function escapeHtml(text) {
+            if (!text) return '';
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        connect();
+
+        setInterval(() => {
+            if (socket && socket.connected) {
+                socket.emit('join_viewer');
+            }
+        }, 5000);
+    </script>
+</body>
+</html>

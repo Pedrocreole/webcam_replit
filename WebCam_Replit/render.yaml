@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: webcam-streamer
+    runtime: image           # IMPORTANTE: "image" não "python"
+    image:
+      build:
+        dockerfilePath: ./Dockerfile
+      dockerContext: .
+    plan: free

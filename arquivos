@@ -1,0 +1,25 @@
+# Usar Python 3.12 especificamente
+FROM python:3.12-slim
+
+# Definir diretório de trabalho
+WORKDIR /app
+
+# Instalar dependências do sistema necessárias
+RUN apt-get update && apt-get install -y \
+    gcc \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copiar requirements primeiro (melhor para cache)
+COPY requirements.txt .
+
+# Instalar dependências Python
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copiar o resto do código
+COPY . .
+
+# Expor a porta que o Render usa
+EXPOSE 10000
+
+# Comando para iniciar a aplicação
+CMD ["gunicorn", "--worker-class", "eventlet", "-w", "1", "-b", "0.0.0.0:10000", "app:app"]

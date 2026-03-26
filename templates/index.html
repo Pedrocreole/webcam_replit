@@ -1,0 +1,782 @@
+ <!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebCam Streamer - Painel de Visualização</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #0d1117;
+            color: #e6edf3;
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+            min-height: 100vh;
+        }
+
+        header {
+            background: #161b22;
+            border-bottom: 1px solid #30363d;
+            padding: 16px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .logo-icon {
+            width: 36px;
+            height: 36px;
+            background: linear-gradient(135deg, #1f6feb, #58a6ff);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+        }
+
+        .logo-text {
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: #58a6ff;
+        }
+
+        .status-bar {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .status-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.85rem;
+            color: #8b949e;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #3fb950;
+            display: inline-block;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.5; transform: scale(0.9); }
+        }
+
+        .main {
+            padding: 24px;
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+
+        .toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 24px;
+            flex-wrap: wrap;
+            gap: 16px;
+        }
+
+        .toolbar-left {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        h1 {
+            font-size: 1.3rem;
+            font-weight: 600;
+        }
+
+        .badge {
+            background: #1f6feb;
+            color: #fff;
+            border-radius: 20px;
+            padding: 4px 12px;
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+
+        .btn {
+            padding: 8px 16px;
+            border-radius: 6px;
+            border: 1px solid #30363d;
+            background: #21262d;
+            color: #c9d1d9;
+            cursor: pointer;
+            font-size: 0.85rem;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn:hover {
+            background: #30363d;
+            border-color: #58a6ff;
+            color: #58a6ff;
+        }
+
+        .btn-primary {
+            background: #1f6feb;
+            border-color: #1f6feb;
+            color: #fff;
+        }
+
+        .btn-primary:hover {
+            background: #388bfd;
+            border-color: #388bfd;
+            color: #fff;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(480px, 1fr));
+            gap: 20px;
+        }
+
+        .grid.single {
+            grid-template-columns: 1fr;
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        .camera-card {
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 12px;
+            overflow: hidden;
+            transition: border-color 0.2s, transform 0.2s;
+        }
+
+        .camera-card:hover {
+            border-color: #58a6ff;
+            transform: translateY(-2px);
+        }
+
+        .camera-card.offline {
+            border-color: #da3633;
+            opacity: 0.7;
+        }
+
+        .camera-header {
+            padding: 12px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid #21262d;
+            background: #0d1117;
+        }
+
+        .camera-title {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: 600;
+            font-size: 0.95rem;
+        }
+
+        .cam-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #3fb950;
+            flex-shrink: 0;
+        }
+
+        .cam-dot.offline {
+            background: #da3633;
+            animation: none;
+        }
+
+        .cam-dot.online {
+            animation: pulse 1.5s infinite;
+        }
+
+        .camera-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .icon-btn {
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            font-size: 1.1rem;
+            padding: 4px 8px;
+            border-radius: 4px;
+            transition: background 0.2s;
+        }
+
+        .icon-btn:hover {
+            background: #21262d;
+        }
+
+        .camera-meta {
+            font-size: 0.75rem;
+            color: #8b949e;
+            display: flex;
+            gap: 12px;
+        }
+
+        .meta-item {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .camera-body {
+            position: relative;
+            background: #000;
+            aspect-ratio: 16/9;
+        }
+
+        .camera-body canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .no-signal {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: #0d1117;
+            color: #484f58;
+            gap: 12px;
+            font-size: 0.9rem;
+        }
+
+        .no-signal-icon {
+            font-size: 3rem;
+            opacity: 0.3;
+        }
+
+        .camera-footer {
+            padding: 10px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 0.78rem;
+            color: #8b949e;
+            border-top: 1px solid #21262d;
+            background: #0d1117;
+        }
+
+        .fps-badge {
+            background: #0d1117;
+            border: 1px solid #30363d;
+            border-radius: 4px;
+            padding: 2px 8px;
+            font-family: monospace;
+            font-size: 0.8rem;
+            color: #3fb950;
+        }
+
+        .cam-id {
+            font-family: monospace;
+            font-size: 0.7rem;
+            color: #484f58;
+        }
+
+        .empty-state {
+            grid-column: 1 / -1;
+            text-align: center;
+            padding: 80px 24px;
+            color: #8b949e;
+        }
+
+        .empty-icon {
+            font-size: 4rem;
+            margin-bottom: 16px;
+            opacity: 0.4;
+        }
+
+        .empty-title {
+            font-size: 1.2rem;
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: #c9d1d9;
+        }
+
+        .empty-desc {
+            font-size: 0.9rem;
+            line-height: 1.6;
+        }
+
+        .qr-section {
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 24px;
+            display: flex;
+            align-items: center;
+            gap: 24px;
+            flex-wrap: wrap;
+        }
+
+        .qr-placeholder {
+            width: 100px;
+            height: 100px;
+            background: #0d1117;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.5rem;
+        }
+
+        .qr-info h3 {
+            font-size: 1rem;
+            margin-bottom: 6px;
+            color: #58a6ff;
+        }
+
+        .qr-info p {
+            font-size: 0.85rem;
+            color: #8b949e;
+            line-height: 1.5;
+        }
+
+        .url-box {
+            background: #0d1117;
+            border: 1px solid #30363d;
+            border-radius: 6px;
+            padding: 8px 14px;
+            font-family: monospace;
+            font-size: 0.9rem;
+            color: #3fb950;
+            margin-top: 8px;
+            word-break: break-all;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .copy-btn {
+            cursor: pointer;
+            padding: 4px 10px;
+            background: #21262d;
+            border: 1px solid #30363d;
+            border-radius: 4px;
+            color: #8b949e;
+            font-size: 0.8rem;
+        }
+
+        .copy-btn:hover {
+            color: #58a6ff;
+            border-color: #58a6ff;
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+            padding: 12px 20px;
+            color: #3fb950;
+            font-size: 0.85rem;
+            transform: translateX(400px);
+            transition: transform 0.3s;
+            z-index: 1000;
+        }
+
+        .toast.show {
+            transform: translateX(0);
+        }
+
+        @media (max-width: 768px) {
+            .grid {
+                grid-template-columns: 1fr;
+            }
+
+            .main {
+                padding: 16px;
+            }
+
+            .toolbar {
+                flex-direction: column;
+                align-items: stretch;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="logo">
+            <div class="logo-icon">📷</div>
+            <div class="logo-text">WebCam Streamer</div>
+        </div>
+        <div class="status-bar">
+            <div class="status-item">
+                <span class="status-dot"></span>
+                <span>Servidor Online</span>
+            </div>
+            <div class="status-item" id="clock">--:--:--</div>
+            <div class="status-item" id="total-cams">
+                📷 0 câmera(s)
+            </div>
+        </div>
+    </header>
+
+    <div class="main">
+        <div class="qr-section">
+            <div class="qr-placeholder">📱</div>
+            <div class="qr-info">
+                <h3>Conectar Celular como Câmera</h3>
+                <p>Abra o link abaixo no navegador do seu celular (mesma rede WiFi):</p>
+                <div class="url-box" id="cam-url">
+                    <span id="url-text">Carregando...</span>
+                    <button class="copy-btn" onclick="copyUrl()">Copiar</button>
+                </div>
+                <small style="color:#484f58">
+                    💡 Dica: Permita o acesso à câmera quando solicitado.<br>
+                    Múltiplos celulares podem ser conectados simultaneamente.
+                </small>
+            </div>
+        </div>
+
+        <div class="toolbar">
+            <div class="toolbar-left">
+                <h1>Câmeras Ativas</h1>
+                <span class="badge" id="cam-count">0</span>
+            </div>
+            <div style="display: flex; gap: 8px;">
+                <button class="btn" onclick="toggleLayout()">
+                    📐 Alterar Layout
+                </button>
+                <button class="btn btn-primary" onclick="refreshCameras()">
+                    🔄 Atualizar
+                </button>
+            </div>
+        </div>
+
+        <div class="grid" id="camera-grid">
+            <div class="empty-state" id="empty-msg">
+                <div class="empty-icon">📷</div>
+                <div class="empty-title">Nenhuma câmera conectada</div>
+                <div class="empty-desc">
+                    Abra o link acima no celular para começar a transmitir.<br>
+                    Você pode conectar múltiplos dispositivos simultaneamente.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <script src="https://cdn.socket.io/4.7.4/socket.io.min.js"></script>
+    <script>
+        const socket = io({
+            transports: ['websocket', 'polling'],
+            reconnection: true,
+            reconnectionAttempts: 5
+        });
+
+        const cameras = {};
+        let gridLayout = 'auto';
+        let activeAudio = {};
+
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.style.color = type === 'error' ? '#f85149' : '#3fb950';
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('clock').textContent =
+                now.toLocaleTimeString('pt-BR');
+        }
+        setInterval(updateClock, 1000);
+        updateClock();
+
+        function getCamUrl() {
+            const host = window.location.hostname;
+            const port = window.location.port ? ':' + window.location.port : '';
+            const proto = window.location.protocol;
+            return `${proto}//${host}${port}/camera`;
+        }
+
+        function copyUrl() {
+            const url = getCamUrl();
+            navigator.clipboard.writeText(url).then(() => {
+                showToast('URL copiada para área de transferência!');
+            });
+        }
+
+        document.getElementById('url-text').textContent = getCamUrl();
+
+        function toggleLayout() {
+            const grid = document.getElementById('camera-grid');
+            if (gridLayout === 'auto') {
+                gridLayout = 'single';
+                grid.className = 'grid single';
+                showToast('Layout alterado para visualização única');
+            } else {
+                gridLayout = 'auto';
+                grid.className = 'grid';
+                showToast('Layout alterado para grade');
+            }
+        }
+
+        function refreshCameras() {
+            fetch('/api/cameras')
+                .then(r => r.json())
+                .then(data => {
+                    data.cameras.forEach(cam => {
+                        if (!cameras[cam.id]) {
+                            createCameraCard(cam);
+                        }
+                        updateCameraStatus(cam);
+                    });
+                    updateCount();
+                });
+        }
+
+        function createCameraCard(cam) {
+            cameras[cam.id] = { ...cam };
+            const grid = document.getElementById('camera-grid');
+            const empty = document.getElementById('empty-msg');
+            if (empty) empty.style.display = 'none';
+
+            const card = document.createElement('div');
+            card.className = 'camera-card';
+            card.id = `card-${cam.id}`;
+            card.innerHTML = `
+                <div class="camera-header">
+                    <div class="camera-title">
+                        <div class="cam-dot online" id="dot-${cam.id}"></div>
+                        <span id="cam-name-${cam.id}">${escapeHtml(cam.name)}</span>
+                    </div>
+                    <div class="camera-actions">
+                        <button class="icon-btn" onclick="toggleAudio('${cam.id}')"
+                                id="audio-btn-${cam.id}" title="Ativar/Desativar Áudio">
+                            🎵
+                        </button>
+                        <button class="icon-btn" onclick="takeSnapshot('${cam.id}')"
+                                title="Capturar Snapshot">
+                            📸
+                        </button>
+                    </div>
+                </div>
+                <div class="camera-body">
+                    <canvas id="canvas-${cam.id}" width="1280" height="720"></canvas>
+                    <div class="no-signal" id="nosig-${cam.id}" style="display:none;">
+                        <div class="no-signal-icon">📷</div>
+                        <span>Sem sinal</span>
+                    </div>
+                </div>
+                <div class="camera-footer">
+                    <div class="camera-meta">
+                        <span class="meta-item">
+                            <span>📊</span>
+                            <span id="frames-${cam.id}">0</span> frames
+                        </span>
+                        <span class="meta-item">
+                            <span>🎬</span>
+                            <span id="res-${cam.id}">-</span>
+                        </span>
+                    </div>
+                    <div class="fps-badge" id="fps-${cam.id}">0 fps</div>
+                </div>
+            `;
+            grid.appendChild(card);
+        }
+
+        function updateCameraStatus(cam) {
+            const dot = document.getElementById(`dot-${cam.id}`);
+            const card = document.getElementById(`card-${cam.id}`);
+            if (!card) return;
+
+            if (cam.connected) {
+                dot?.classList.replace('offline', 'online');
+                card.classList.remove('offline');
+            } else {
+                dot?.classList.replace('online', 'offline');
+                card.classList.add('offline');
+                const nosig = document.getElementById(`nosig-${cam.id}`);
+                if (nosig) nosig.style.display = 'flex';
+            }
+
+            const fps = document.getElementById(`fps-${cam.id}`);
+            if (fps) fps.textContent = `${cam.fps || 0} fps`;
+
+            const frames = document.getElementById(`frames-${cam.id}`);
+            if (frames) frames.textContent = cam.frame_count || 0;
+
+            const res = document.getElementById(`res-${cam.id}`);
+            if (res && cam.resolution) {
+                res.textContent = `${cam.resolution.width || 640}x${cam.resolution.height || 480}`;
+            }
+        }
+
+        function updateCount() {
+            const count = Object.keys(cameras).filter(id => cameras[id].connected).length;
+            document.getElementById('cam-count').textContent = count;
+            document.getElementById('total-cams').innerHTML = `📷 ${count} câmera(s)`;
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.appendChild(document.createTextNode(str || ''));
+            return div.innerHTML;
+        }
+
+        async function toggleAudio(cameraId) {
+            const response = await fetch(`/api/cameras/${cameraId}/toggle-audio`, {
+                method: 'POST'
+            });
+            const data = await response.json();
+            activeAudio[cameraId] = data.audio_enabled;
+            const btn = document.getElementById(`audio-btn-${cameraId}`);
+            if (btn) {
+                btn.textContent = data.audio_enabled ? '🎵🔊' : '🎵';
+                btn.title = data.audio_enabled ? 'Desativar Áudio' : 'Ativar Áudio';
+            }
+            showToast(`Áudio ${data.audio_enabled ? 'ativado' : 'desativado'}`);
+        }
+
+        function takeSnapshot(cameraId) {
+            const canvas = document.getElementById(`canvas-${cameraId}`);
+            if (canvas) {
+                const link = document.createElement('a');
+                const timestamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
+                link.download = `snapshot-${cameraId}-${timestamp}.jpg`;
+                link.href = canvas.toDataURL('image/jpeg', 0.9);
+                link.click();
+                showToast('Snapshot salvo!');
+            }
+        }
+
+        // Socket.IO Event Handlers
+        socket.on('connect', () => {
+            console.log('Conectado ao servidor');
+            socket.emit('join_viewer');
+            socket.emit('request_cameras');
+            showToast('Conectado ao servidor!');
+        });
+
+        socket.on('disconnect', () => {
+            showToast('Desconectado do servidor', 'error');
+        });
+
+        socket.on('cameras_list', (data) => {
+            data.cameras.forEach(cam => {
+                if (!cameras[cam.id]) {
+                    createCameraCard(cam);
+                }
+                updateCameraStatus(cam);
+            });
+            updateCount();
+        });
+
+        socket.on('camera_connected', (data) => {
+            if (!cameras[data.id]) {
+                createCameraCard(data);
+                cameras[data.id] = data;
+                updateCount();
+            }
+            updateCameraStatus({ ...data, connected: true });
+            showToast(`📷 Nova câmera conectada: ${data.name}`);
+        });
+
+        socket.on('camera_disconnected', (data) => {
+            if (cameras[data.id]) {
+                cameras[data.id].connected = false;
+                updateCameraStatus({ id: data.id, connected: false, fps: 0 });
+                showToast(`📷 Câmera desconectada: ${data.name}`, 'error');
+            }
+        });
+
+        socket.on('camera_frame', (data) => {
+            const camId = data.camera_id;
+            if (!cameras[camId]) {
+                createCameraCard({
+                    id: camId,
+                    name: data.name || `Camera ${camId.substring(0, 8)}`,
+                    connected: true,
+                    connected_at: new Date().toLocaleTimeString('pt-BR'),
+                    fps: 0,
+                    frame_count: 0,
+                    resolution: { width: data.width || 640, height: data.height || 480 }
+                });
+                cameras[camId] = { id: camId, connected: true };
+                updateCount();
+            }
+
+            cameras[camId].fps = data.fps || 0;
+            cameras[camId].frame_count = (cameras[camId].frame_count || 0) + 1;
+            cameras[camId].resolution = { width: data.width || 640, height: data.height || 480 };
+
+            const canvas = document.getElementById(`canvas-${camId}`);
+            const nosig = document.getElementById(`nosig-${camId}`);
+
+            if (canvas) {
+                const img = new Image();
+                img.onload = () => {
+                    const ctx = canvas.getContext('2d');
+                    canvas.width = data.width || canvas.width;
+                    canvas.height = data.height || canvas.height;
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    if (nosig) nosig.style.display = 'none';
+                };
+                img.src = `data:image/jpeg;base64,${data.frame}`;
+            }
+
+            const fps = document.getElementById(`fps-${camId}`);
+            if (fps) fps.textContent = `${data.fps || 0} fps`;
+
+            const frames = document.getElementById(`frames-${camId}`);
+            if (frames) frames.textContent = cameras[camId].frame_count;
+
+            const res = document.getElementById(`res-${camId}`);
+            if (res && data.width && data.height) {
+                res.textContent = `${data.width}x${data.height}`;
+            }
+        });
+
+        socket.on('camera_audio', (data) => {
+            if (activeAudio[data.camera_id]) {
+                // Process audio data (to be implemented with Web Audio API)
+                console.log('Audio received:', data.camera_id);
+            }
+        });
+
+        socket.on('camera_info_update', (data) => {
+            const nameEl = document.getElementById(`cam-name-${data.id}`);
+            if (nameEl) nameEl.textContent = data.name;
+            if (cameras[data.id]) cameras[data.id].name = data.name;
+        });
+    </script>
+</body>
+</html>

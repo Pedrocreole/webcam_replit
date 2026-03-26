@@ -1,0 +1,297 @@
+ <!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>WebCam - Transmissor</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            background: #000;
+            color: #fff;
+            height: 100vh;
+            overflow: hidden;
+            position: relative;
+        }
+
+        #videoPreview {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1);
+        }
+
+        .controls {
+            position: absolute;
+            bottom: 20px;
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            padding: 15px;
+            background: linear-gradient(to top, rgba(0,0,0,0.8), transparent);
+        }
+
+        button {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 25px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .btn-switch {
+            background: rgba(255,255,255,0.2);
+            color: white;
+            backdrop-filter: blur(10px);
+        }
+
+        .btn-stop {
+            background: #ef4444;
+            color: white;
+        }
+
+        .status {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0,0,0,0.6);
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 12px;
+            backdrop-filter: blur(5px);
+        }
+
+        .live-badge {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: #ef4444;
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .code-badge {
+            position: absolute;
+            bottom: 80px;
+            left: 20px;
+            background: rgba(0,0,0,0.6);
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-family: monospace;
+        }
+
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid rgba(255,255,255,0.3);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <video id="videoPreview" autoplay playsinline muted></video>
+
+    <div class="status" id="statusText">Iniciando...</div>
+    <div class="live-badge" id="liveBadge">🔴 AO VIVO</div>
+    <div class="code-badge" id="codeBadge">Código: ---</div>
+
+    <div class="controls">
+        <button class="btn-switch" onclick="switchCamera()">🔄 Virar Câmera</button>
+        <button class="btn-stop" onclick="stopStream()">⏹ Parar</button>
+    </div>
+
+    <div id="loading" class="loading">
+        <div class="spinner"></div>
+        <div>Acessando câmera...</div>
+    </div>
+
+    <canvas id="canvas" style="display: none;"></canvas>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.4/socket.io.min.js"></script>
+    <script>
+        const sessionCode = '{{ session_code }}';
+        let stream = null;
+        let socket = null;
+        let cameraId = null;
+        let facingMode = 'environment';
+        let isStreaming = false;
+        let frameInterval = null;
+
+        // Gerar código único para esta câmera
+        const cameraCode = Math.random().toString(36).substring(2, 8).toUpperCase();
+        document.getElementById('codeBadge').innerHTML = `Código: ${cameraCode}`;
+
+        async function initCamera() {
+            try {
+                const constraints = {
+                    video: {
+                        facingMode: facingMode,
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 }
+                    },
+                    audio: false
+                };
+
+                stream = await navigator.mediaDevices.getUserMedia(constraints);
+                const video = document.getElementById('videoPreview');
+                video.srcObject = stream;
+
+                document.getElementById('loading').classList.add('hidden');
+                document.getElementById('statusText').innerHTML = '✅ Transmitindo';
+
+                connectSocket();
+                startCapture();
+
+            } catch (error) {
+                console.error('Erro ao acessar câmera:', error);
+                document.getElementById('statusText').innerHTML = '❌ Erro: ' + error.message;
+                document.getElementById('loading').classList.add('hidden');
+
+                if (error.name === 'NotAllowedError') {
+                    alert('Permissão da câmera negada. Por favor, permita o acesso à câmera.');
+                } else if (error.name === 'NotFoundError') {
+                    alert('Nenhuma câmera encontrada neste dispositivo.');
+                }
+            }
+        }
+
+        function connectSocket() {
+            socket = io(window.location.origin);
+
+            socket.on('connect', () => {
+                console.log('Conectado ao servidor');
+                document.getElementById('statusText').innerHTML = '✅ Conectado';
+
+                socket.emit('register_camera', {
+                    session_code: sessionCode,
+                    code: cameraCode,
+                    name: `Camera ${cameraCode}`
+                });
+            });
+
+            socket.on('registered', (data) => {
+                cameraId = data.camera_id;
+                isStreaming = true;
+                document.getElementById('statusText').innerHTML = '📡 Transmitindo ao vivo';
+                console.log('Câmera registrada:', data);
+            });
+
+            socket.on('disconnect', () => {
+                document.getElementById('statusText').innerHTML = '⚠️ Desconectado';
+                isStreaming = false;
+            });
+        }
+
+        function startCapture() {
+            const video = document.getElementById('videoPreview');
+            const canvas = document.getElementById('canvas');
+            const ctx = canvas.getContext('2d');
+
+            frameInterval = setInterval(() => {
+                if (!isStreaming || !cameraId || !socket?.connected) return;
+
+                // Redimensionar para envio
+                canvas.width = 640;
+                canvas.height = 480;
+                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+                // Converter para base64
+                const frame = canvas.toDataURL('image/jpeg', 0.7);
+
+                // Enviar frame
+                socket.emit('video_frame', {
+                    camera_id: cameraId,
+                    frame: frame
+                });
+            }, 100); // 10 fps
+        }
+
+        async function switchCamera() {
+            facingMode = facingMode === 'environment' ? 'user' : 'environment';
+
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+            }
+
+            document.getElementById('loading').classList.remove('hidden');
+
+            try {
+                const constraints = {
+                    video: {
+                        facingMode: facingMode,
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 }
+                    },
+                    audio: false
+                };
+
+                stream = await navigator.mediaDevices.getUserMedia(constraints);
+                const video = document.getElementById('videoPreview');
+                video.srcObject = stream;
+
+                document.getElementById('loading').classList.add('hidden');
+
+            } catch (error) {
+                console.error('Erro ao trocar câmera:', error);
+                document.getElementById('loading').classList.add('hidden');
+            }
+        }
+
+        function stopStream() {
+            if (frameInterval) {
+                clearInterval(frameInterval);
+            }
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+            }
+            if (socket) {
+                socket.disconnect();
+            }
+            window.location.href = '/';
+        }
+
+        // Iniciar quando a página carregar
+        window.addEventListener('load', () => {
+            initCamera();
+        });
+    </script>
+</body>
+</html>
